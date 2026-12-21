@@ -22,15 +22,17 @@ Status: planning. Nothing below is built yet, so every guarantee here is a goal 
 - Safe branch updates and the transactional merge gate
 
 **Version 2: extra features**
+- Basic issues: title, description, comments, open/closed; "Fixes #12" in a PR closes the issue on merge
 - Check runner: jobs on every push, status shown on the PR
 - Path rules, e.g. `migrations/**` needs an admin approval
 - RefGate Pages: push to a branch, the static site goes live
 - Webhooks with retries and replay
 - Race demo page
 
-**Not building:** issues, stars, forks, wikis, notifications, code search, SSH, Git LFS, a custom object
-store, or running users' own build scripts. Git already stores and deduplicates objects well, so the
-effort goes into correctness instead.
+**Not in the first versions:** SSH, forks, notifications, code search, stars, wikis, Git LFS, a custom object
+store, or running users' own build scripts. These can be useful, but leaving them out keeps the effort on safe
+pushes and merges. SSH is the first one to consider later. Git already stores and deduplicates objects well, and
+build scripts would mean running strangers' code on the server.
 
 ## 2. Stack
 
@@ -114,7 +116,7 @@ The slow Git work happens outside the lock and the decision happens inside it.
 4. If the target is no longer `T` or the PR head is no longer `H`, roll back and retry from step 1, up to a
    fixed limit.
 5. Evaluate every rule: PR is open, enough approvals, required checks passed, path rules met.
-6. Move the target to `M`, mark the PR merged, and add the events and jobs. Commit.
+6. Move the target to `M`, mark the PR merged, close linked issues (4.6), and add the events and jobs. Commit.
 7. Run `sync_ref`.
 
 - **Approvals and checks belong to a commit, not a PR.** A new push to the PR makes the old ones stale.
@@ -160,18 +162,29 @@ paths that escape the folder; limit size and file count; on the public demo, onl
   reach internal services.
 - Failed deliveries keep their response and can be replayed with the same event ID.
 
+### 4.6 Closing issues on merge
+
+- `Fixes #12` or `Closes #12` in a PR description links that issue, in the same repo only.
+- When the PR merges into the default branch, its linked open issues close **in the merge transaction**. If the
+  merge rolls back, they stay open.
+- Issue rows are locked after the ref and PR rows, in number order, to keep one lock order everywhere.
+- Issues and PRs share one number sequence per repo, so `#12` always means one thing.
+
 ## 5. Database
 
 | Table | Key columns | Important rule |
 |---|---|---|
 | `users` | `id, username, password_hash, is_approved` | Unique username |
 | `sessions`, `access_tokens` | `user_id, token_hash, expires_at` | Only hashes are stored |
-| `repos` | `id, owner_id, name, is_private, default_branch` | Unique `(owner_id, name)` |
+| `repos` | `id, owner_id, name, is_private, default_branch, next_number` | Unique `(owner_id, name)` |
 | `collaborators` | `repo_id, user_id, role` | Unique `(repo_id, user_id)` |
 | `refs` | `repo_id, name, head_oid, version` | Primary key `(repo_id, name)` |
 | `pull_requests` | `repo_id, number, source_ref, target_ref, head_oid, state, merge_oid` | `merge_oid` is set only when merged |
 | `reviews` | `pr_id, reviewer_id, head_oid, verdict` | One per reviewer per commit |
 | `comments` | `pr_id, author_id, path, line, body` | |
+| `issues` | `repo_id, number, author_id, title, body, state, closed_by_pr_id` | Unique `(repo_id, number)` |
+| `issue_comments` | `issue_id, author_id, body` | |
+| `pr_issue_links` | `pr_id, issue_id` | Unique `(pr_id, issue_id)` |
 | `branch_rules` | `repo_id, ref_pattern, min_approvals, required_checks` | |
 | `path_rules` | `repo_id, glob, min_admin_approvals, required_check` | |
 | `jobs` | `kind, payload, state, attempt, run_after, lease_until` | Index on claimable jobs |
@@ -191,6 +204,8 @@ paths that escape the folder; limit size and file count; on the public demo, onl
 | `GET .../pulls/{n}/mergeability` | Dry run: every reason it is blocked |
 | `POST .../pulls/{n}/reviews` | Approve or request changes |
 | `POST .../pulls/{n}/merge` | Merge; requires the `head_oid` the user saw |
+| `POST .../issues`, `PATCH .../issues/{n}` | Open an issue; edit, close or reopen it |
+| `POST .../issues/{n}/comments` | Comment on an issue |
 | `PUT .../rules` | Branch and path rules |
 | `PUT .../pages`, `POST .../pages/rollback` | Pages settings and rollback |
 | `POST /api/deliveries/{id}/replay` | Replay a webhook |
@@ -253,33 +268,40 @@ server between the database commit and the disk update loses nothing.
 
 **Done when** the race tests in section 9 pass. **Version 1 is complete: deploy it here.**
 
-### M5: Job queue and checks
+### M5: Basic issues
+- [ ] Open, edit, comment on, close and reopen issues
+- [ ] Link issues from a PR description and close them on merge
+
+**Done when** a merge closes its linked issues, and a merge that rolls back leaves them open.
+
+### M6: Job queue and checks
 - [ ] Queue with leases, retries and dead jobs
 - [ ] Built-in checks, live status on the PR, required checks
 
 **Done when** a worker can be killed mid-job and the job still finishes with one recorded result.
 
-### M6: Path rules
+### M7: Path rules
 - [ ] Glob rules evaluated inside the merge transaction
 
 **Done when** a rule added during a merge is either fully applied or clearly ordered after it.
 
-### M7: RefGate Pages
+### M8: RefGate Pages
 - [ ] Deploy, atomic switch, rollback, separate domain, limits
 
 **Done when** merging a PR updates a live site, and an older deploy finishing late cannot replace a newer one.
 
-### M8: Webhooks
+### M9: Webhooks
 - [ ] Outbox, signed delivery, backoff, replay page
 
 **Done when** killing the server right after a merge still results in delivery.
 
-### M9: Benchmarks and polish
+### M10: Benchmarks and polish
 - [ ] Race demo page, benchmarks, README with screenshots, design doc, short video
 
 **Done when** someone new can understand and try it from the README alone.
 
-**If time runs short,** stop after M4, then add M5 and M7. Drop webhooks first, then path rules.
+**If time runs short,** stop after M4, then add M6 (checks) and M8 (Pages). Issues (M5) are small and can come
+at any point after M4. Drop webhooks first, then path rules.
 
 ## 9. Tests for the hard cases
 
@@ -290,6 +312,7 @@ server between the database commit and the disk update loses nothing.
 | The same PR merged 20 times at once | Exactly one merge commit |
 | Push to a PR while it is being merged | Never merges a commit that was not approved |
 | Kill the process at each step of a push and a merge | After restart, disk refs match PostgreSQL |
+| A merge that closes issues is rolled back | The branch, PR and issues are all unchanged |
 | Kill a worker mid-job | The job is retried; one result is recorded |
 | Two deploys finishing in the wrong order | The newer commit stays live |
 
