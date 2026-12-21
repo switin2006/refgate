@@ -1,13 +1,15 @@
 # RefGate: project plan
 
-RefGate is a small Git hosting platform. You can `git push` to it with the normal Git CLI, open pull
-requests, and merge them through a gate that stays correct under concurrent load. Merged static sites
-can go live automatically.
+RefGate is a small GitHub-style Git hosting platform. You can `git push` to it with the normal Git CLI, open
+pull requests, review and merge them, and host simple static sites.
 
-**The one idea to protect:** no branch moves except through a PostgreSQL transaction that checks the
-branch is where the caller thinks it is and that every rule is satisfied.
+The features are not new: GitHub and GitLab already have them. The point is to build a small version properly,
+with most of the effort on concurrent pushes and merges and on crash recovery.
 
-Status: planning. Nothing below is built yet.
+**Main design rule:** branches move only through a PostgreSQL transaction that checks the branch is where the
+caller expects and that the rules are met.
+
+Status: planning. Nothing below is built yet, so every guarantee here is a goal until its test passes.
 
 ## 1. Scope
 
@@ -19,7 +21,7 @@ Status: planning. Nothing below is built yet.
 - Pull requests: open, comment, approve, merge, close
 - Safe branch updates and the transactional merge gate
 
-**Version 2: what makes it stand out**
+**Version 2: extra features**
 - Check runner: jobs on every push, status shown on the PR
 - Path rules, e.g. `migrations/**` needs an admin approval
 - RefGate Pages: push to a branch, the static site goes live
@@ -272,14 +274,14 @@ server between the database commit and the disk update loses nothing.
 
 **Done when** killing the server right after a merge still results in delivery.
 
-### M9: Proof and polish
+### M9: Benchmarks and polish
 - [ ] Race demo page, benchmarks, README with screenshots, design doc, short video
 
 **Done when** someone new can understand and try it from the README alone.
 
 **If time runs short,** stop after M4, then add M5 and M7. Drop webhooks first, then path rules.
 
-## 9. Proving it works
+## 9. Tests for the hard cases
 
 | Test | What must be true |
 |---|---|

@@ -1,15 +1,24 @@
 # RefGate
 
-A small Git hosting platform where no branch moves without passing a transactional gate.
+A small GitHub-style Git hosting platform, built to learn how pushes and merges work underneath.
 
 > **Status: planning.** Nothing is built yet. See [PLAN.md](PLAN.md) for the design and milestones.
 
-## Goals
+## What it will do
 
-- Works with the normal `git` CLI: `clone`, `fetch` and `push`
-- Pull requests with reviews, required checks and path-based rules
-- Merges that stay correct when many people push and merge at once
-- RefGate Pages: merge to a branch and a static site goes live
+- `clone`, `fetch` and `push` with the normal `git` CLI
+- Browse files, commits and branches
+- Pull requests with comments, approvals and merging
+- Automatic checks, and extra approval rules for chosen folders
+- Host simple static sites from a branch
+
+## What it focuses on
+
+GitHub and GitLab already do all of this. RefGate is a much smaller version, not a replacement. Most of the
+effort goes into one part: keeping branches, pull requests, approvals and checks consistent when several
+people push or merge at the same time, or when the server crashes partway through.
+
+These are goals until there are tests to back them up. Results will be added here once they exist.
 
 ## Planned stack
 
