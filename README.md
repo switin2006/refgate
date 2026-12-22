@@ -2,7 +2,21 @@
 
 A small GitHub-style Git hosting platform, built to learn how pushes and merges work underneath.
 
-> **Status: planning.** Nothing is built yet. See [PLAN.md](PLAN.md) for the design and milestones.
+> **Status: early development.** Only the skeleton exists: the app starts, connects to PostgreSQL and reports its
+> health. None of the features below work yet. See [PLAN.md](PLAN.md) for the design and milestones.
+
+## Run it
+
+You need Docker.
+
+```bash
+docker compose up --build --wait       # then open http://localhost:8000/health
+docker compose run --rm --build test   # lint and tests
+docker compose down                    # stop; add -v to also delete the database
+```
+
+Database changes go in `refgate/db/migrations/` as `0001_name.sql`, `0002_name.sql` and so on. They run when the
+app starts. Never edit one that has already been applied; add a new one.
 
 ## What it will do
 

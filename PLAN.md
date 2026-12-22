@@ -9,7 +9,7 @@ with most of the effort on concurrent pushes and merges and on crash recovery.
 **Main design rule:** branches move only through a PostgreSQL transaction that checks the branch is where the
 caller expects and that the rules are met.
 
-Status: planning. Nothing below is built yet, so every guarantee here is a goal until its test passes.
+Status: building M0. Every guarantee here is a goal until its test passes.
 
 ## 1. Scope
 
@@ -234,8 +234,9 @@ docker-compose.yml
 Finish each one, including its tests, before starting the next.
 
 ### M0: Skeleton
-- [ ] Docker Compose with the app and PostgreSQL
-- [ ] Migration runner, `/health`, linting, CI on every push
+- [x] Docker Compose with the app and PostgreSQL
+- [x] Migration runner, `/health`, linting
+- [ ] CI on every push
 
 **Done when** CI is green and one command starts everything.
 
