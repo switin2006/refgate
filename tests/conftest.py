@@ -6,6 +6,9 @@ import pytest
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
+from refgate.db.migrate import migrate
+from tests.helpers import Server, Work
+
 
 @pytest.fixture
 def db_url():
@@ -21,3 +24,24 @@ def db_url():
             yield make_conninfo(server, dbname=name)
         finally:
             admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
+
+
+@pytest.fixture
+def migrated_url(db_url):
+    migrate(db_url)
+    return db_url
+
+
+@pytest.fixture
+def server(migrated_url, tmp_path):
+    server = Server(migrated_url, tmp_path / "data")
+    try:
+        assert server.create_repo().status_code == 201
+        yield server
+    finally:
+        server.kill()
+
+
+@pytest.fixture
+def work(tmp_path):
+    return Work(tmp_path / "work").init()

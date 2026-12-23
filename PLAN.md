@@ -9,7 +9,7 @@ with most of the effort on concurrent pushes and merges and on crash recovery.
 **Main design rule:** branches move only through a PostgreSQL transaction that checks the branch is where the
 caller expects and that the rules are met.
 
-Status: building M0. Every guarantee here is a goal until its test passes.
+Status: M1 is built, M2 is next. Every guarantee here is a goal until its test passes.
 
 ## 1. Scope
 
@@ -91,18 +91,18 @@ By default Git updates refs on disk itself, which would bypass PostgreSQL. RefGa
    Zero rows updated means someone else got there first, so the push is rejected. Creating a branch is
    an `INSERT` that fails on conflict; deleting one is a `DELETE` with the same `head_oid` check.
 4. The same transaction updates open PRs from that branch and adds jobs and events.
-5. After commit, `sync_ref` copies the current PostgreSQL value to the ref on disk.
+5. After commit, `sync_repo` copies the current PostgreSQL values to the refs on disk.
 
-**If the server dies between steps 4 and 5**, the disk ref is stale but PostgreSQL is right. `sync_ref`
-takes a per-ref advisory lock and always writes the *current* database value, so it is safe to repeat
-and cannot go backwards. A reconciler runs it for every ref at startup and on a timer.
+**If the server dies between steps 4 and 5**, the disk refs are stale but PostgreSQL is right. `sync_repo`
+takes a per-repo advisory lock and always writes the *current* database values, so it is safe to repeat.
+It covers the whole repo, not one ref, because Git cannot store both `a` and `a/b`, so order matters.
+A reconciler runs it for every repo at startup and on a timer.
 
 Automatic `git gc` is turned off, because it could prune objects that PostgreSQL references while the
 disk ref is stale. Any later cleanup must first reconcile the repo's refs and block pushes to it.
 
-> **Test this first.** The exact `proc-receive` behaviour, including when objects leave quarantine, must be
-> confirmed with the pinned Git version in milestone 1. If it does not fit, the fallback is a `pre-receive`
-> hook plus reconciliation, which is weaker because Git would still write the ref itself.
+> **Tested in M1:** the hook behaves as this design needs, but Git leaves some checks to us, including
+> `--atomic`. See [docs/proc-receive.md](docs/proc-receive.md).
 
 ### 4.2 The merge gate
 
@@ -117,7 +117,7 @@ The slow Git work happens outside the lock and the decision happens inside it.
    fixed limit.
 5. Evaluate every rule: PR is open, enough approvals, required checks passed, path rules met.
 6. Move the target to `M`, mark the PR merged, close linked issues (4.6), and add the events and jobs. Commit.
-7. Run `sync_ref`.
+7. Run `sync_repo`.
 
 - **Approvals and checks belong to a commit, not a PR.** A new push to the PR makes the old ones stale.
 - Authors cannot approve their own PR.
@@ -236,15 +236,15 @@ Finish each one, including its tests, before starting the next.
 ### M0: Skeleton
 - [x] Docker Compose with the app and PostgreSQL
 - [x] Migration runner, `/health`, linting
-- [ ] CI on every push
+- [x] CI on every push
 
 **Done when** CI is green and one command starts everything.
 
 ### M1: Real Git push (highest risk)
-- [ ] Try out `proc-receive` and write down what it actually does
-- [ ] Create bare repos; serve clone, fetch and push
-- [ ] Ref compare-and-swap, `sync_ref` and the reconciler
-- [ ] One hard-coded test user
+- [x] Try out `proc-receive` and write down what it actually does
+- [x] Create bare repos; serve clone, fetch and push
+- [x] Ref compare-and-swap, `sync_repo` and the reconciler
+- [x] One test user, set in `docker-compose.yml`
 
 **Done when** the normal `git` CLI can clone and push, two racing pushes give one winner, and killing the
 server between the database commit and the disk update loses nothing.
@@ -326,18 +326,10 @@ Benchmarks to publish, with the machine and setup described: push and merge late
 
 | Risk | Response |
 |---|---|
-| `proc-receive` does not behave as expected | Test it first in M1; fallback in 4.1 |
+| A new Git version changes `proc-receive` | Git is pinned; repeat the experiment before upgrading |
 | Too much scope | Version 1 ends at M4 and is deployable by itself |
 | Many PRs into one branch cause repeated retries | Measure it; add a per-branch merge queue only if needed |
 | Command injection through branch or file names | Never use a shell; validate names; separate options from paths |
 | Huge pushes fill the disk | Push size limits and per-repo quotas |
 | Windows or OneDrive interfering with repo files | Keep Git data and PostgreSQL in Docker volumes, never in this folder |
 | Abuse of the public demo | Approved accounts only, with regular resets |
-
-## 11. First tasks
-
-1. Write `docker-compose.yml` and a Dockerfile with a pinned Git version.
-2. Create a bare repo in the container and clone it through `git http-backend`.
-3. Write a minimal `proc-receive` hook that logs its input and rejects everything.
-4. Make it accept a push, then connect it to the `refs` table.
-5. Write the two-racing-pushes test.

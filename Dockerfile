@@ -5,7 +5,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
-RUN useradd --create-home --uid 10001 refgate
+RUN useradd --create-home --uid 10001 refgate \
+    && install -d -o refgate -g refgate /data
+ENV REFGATE_DATA_DIR=/data
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 

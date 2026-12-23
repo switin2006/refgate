@@ -2,8 +2,8 @@
 
 A small GitHub-style Git hosting platform, built to learn how pushes and merges work underneath.
 
-> **Status: early development.** Only the skeleton exists: the app starts, connects to PostgreSQL and reports its
-> health. None of the features below work yet. See [PLAN.md](PLAN.md) for the design and milestones.
+> **Status: early development.** You can create a repo, then `clone`, `fetch` and `push` with normal Git. There is
+> one test user, and no web pages or pull requests yet. See [PLAN.md](PLAN.md) for the design and milestones.
 
 ## Run it
 
@@ -15,8 +15,21 @@ docker compose run --rm --build test   # lint and tests
 docker compose down                    # stop; add -v to also delete the database
 ```
 
+Try a push. The test user is `dev` with password `dev`:
+
+```bash
+curl -u dev:dev --json '{"name": "demo"}' http://localhost:8000/api/repos
+git clone http://dev:dev@localhost:8000/dev/demo.git
+```
+
 Database changes go in `refgate/db/migrations/` as `0001_name.sql`, `0002_name.sql` and so on. They run when the
 app starts. Never edit one that has already been applied; add a new one.
+
+## How a push works
+
+Git receives the files, then hands the branch update to RefGate instead of applying it. RefGate moves the branch in
+a PostgreSQL transaction, only if it is still where the pusher last saw it, and then updates Git's own copy on disk.
+If the server dies in between, the copy is repaired on restart. Details: [docs/proc-receive.md](docs/proc-receive.md).
 
 ## What it will do
 

@@ -1,5 +1,5 @@
-# For local development. The password is not a secret: the database is only
-# reachable from the other containers.
+# For local development only. These passwords are not secrets: the database is only
+# reachable from the other containers, and the app only from this computer.
 name: refgate
 
 services:
@@ -24,6 +24,10 @@ services:
       target: app
     environment:
       DATABASE_URL: postgresql://refgate:refgate@db:5432/refgate
+      REFGATE_DEV_USERNAME: dev
+      REFGATE_DEV_PASSWORD: dev
+    volumes:
+      - git-data:/data
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -51,3 +55,4 @@ services:
 
 volumes:
   db-data:
+  git-data:
